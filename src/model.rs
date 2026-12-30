@@ -977,8 +977,8 @@ pub struct SearchState {
 pub struct PlaylistPage {
     pub generation: u64,
     /// The generation whose header was asked for again over the playback
-    /// session, for the filter chips only it carries. Once per generation,
-    /// so a mix without chips is not asked about forever.
+    /// session for filter chips. Only an unconfirmed choice can be checked
+    /// again on reconnect within the same generation.
     pub chips_asked: Option<u64>,
     /// A chip choice Spotify has not answered yet. Choices go one at a time,
     /// so they reach Spotify in the order they were made.
