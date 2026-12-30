@@ -49,10 +49,12 @@ Spotifast uses separate credentials for Web API access and local playback:
    account's own when there is no personal app. A playlist opened before the
    session is up, such as Discover Weekly right after starting, goes to the
    Web API; if that fails, what failed is read again over the session once it
-    connects. A Spotify mix's header read before that session is also read
-    once more for its filter chips. Choosing a chip posts its signal through
-    the session and reloads the playlist Spotify rebuilds; no Web API grant
-    implements this write. The personalized Made for you
+   connects. A Spotify-owned playlist header from the Web API can also be
+   read again for filter chips, even if the playlist has none. Choosing or
+   clearing a chip sends a signal through the session and reloads the playlist;
+   no Web API grant implements this write. If the choice fails and the session
+   cannot confirm the selection, Spotifast checks again when the connection
+   returns. The personalized Made for you
    shelf needs this active session and a verified Web API grant, preferably
    personal. Spotify's private Home request receives the Web API access token as
    its `sp_t` context and the session's Login5 bearer and client token as

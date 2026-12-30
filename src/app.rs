@@ -4422,7 +4422,7 @@ impl App {
     /// part that failed is asked for again over it, once. A Spotify mix's
     /// successful Web API header is also retried for its session-only chips.
     /// Other successful reads and requests still on their way stay alone (#1643).
-    fn retry_playlist_over_session(&mut self, id: &str) {
+    fn retry_playlist_over_session(&mut self, id: &str, reconnected: bool) {
         if !self.local_ready || !self.network_reachable {
             return;
         }
@@ -4435,11 +4435,14 @@ impl App {
         }
         let failed_header =
             page.header_without_session && matches!(page.playlist, Loadable::Failed(_));
-        let needs_chips = page.chips_asked != Some(page.generation)
-            && page
-                .playlist
-                .get()
-                .is_some_and(|playlist| playlist.owned_by_spotify() && !playlist.chips_read);
+        // A refused choice leaves visible but unconfirmed chips. If the
+        // retry also fell back to the Web API, try again on reconnect.
+        let needs_chips = page.playlist.get().is_some_and(|playlist| {
+            playlist.owned_by_spotify()
+                && !playlist.chips_read
+                && (page.chips_asked != Some(page.generation)
+                    || (reconnected && !playlist.chips.is_empty()))
+        });
         if failed_header || needs_chips {
             page.header_without_session = false;
             page.chips_asked = Some(page.generation);
@@ -4475,7 +4478,7 @@ impl App {
     fn retry_playlists_over_session(&mut self) {
         let playlists: Vec<_> = self.playlist_pages.keys().cloned().collect();
         for id in playlists {
-            self.retry_playlist_over_session(&id);
+            self.retry_playlist_over_session(&id, true);
         }
     }
 
@@ -10664,7 +10667,7 @@ impl App {
                 }
                 self.try_adopt_playlist_cache(&id);
                 self.checkpoint_playlist_cache(&id);
-                self.retry_playlist_over_session(&id);
+                self.retry_playlist_over_session(&id, false);
                 if refresh_rows {
                     self.reload(Page::Playlist(id));
                 }
@@ -10768,7 +10771,7 @@ impl App {
                 self.request_user_names(adders);
                 self.sample_playlist_tail(&id);
                 self.checkpoint_playlist_cache(&id);
-                self.retry_playlist_over_session(&id);
+                self.retry_playlist_over_session(&id, false);
                 // A sorted table means the whole list, not the loaded part.
                 if self.table_sorts.contains_key(&Page::Playlist(id.clone())) {
                     self.load_more(Page::Playlist(id));
@@ -41728,13 +41731,30 @@ mod tests {
         });
         assert_eq!(chosen(&app), ["b"]);
         assert!(app.backend.take_playlist_header_requests().is_empty());
-        // The session comes up and reads what Spotify kept.
+        // The session comes up, but its first retry falls back to the Web API.
         app.local_ready = true;
         app.retry_playlists_over_session();
         assert_eq!(
             app.backend.take_playlist_header_requests(),
             [("radar".into(), generation)]
         );
+        app.handle_api(ApiResponse::Playlist {
+            id: "radar".into(),
+            generation,
+            result: Ok(spotify_mix(Vec::new())),
+        });
+        assert_eq!(chosen(&app), ["b"]);
+        assert!(app.backend.take_playlist_header_requests().is_empty());
+        // Only a new connection should prompt another read, never another write.
+        app.handle_playback(LocalPlayback::Unavailable);
+        app.handle_playback(LocalPlayback::Ready {
+            device_id: "local".into(),
+        });
+        assert_eq!(
+            app.backend.take_playlist_header_requests(),
+            [("radar".into(), generation)]
+        );
+        assert!(app.backend.take_playlist_chip_requests().is_empty());
         app.handle_api(ApiResponse::Playlist {
             id: "radar".into(),
             generation,
