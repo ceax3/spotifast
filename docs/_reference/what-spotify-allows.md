@@ -134,7 +134,7 @@ clients. Spotifast uses its session for:
   response without a Web API version change.
 - **Your top mixes** through the same personalized Home read, from Spotify's
   top mixes section. Search cannot find these personal mixes, so there is no
-  fallback: without local playback the shelf stays hidden.
+  fallback. Previously loaded mixes stay visible if the session is unavailable.
 - **New releases** from Spotify's own new-releases feed, the private
   Pathfinder query (`queryWhatsNewFeed`) behind the bell in Spotify's apps.
   It is only read; the request that marks its items as seen is never sent.
@@ -147,8 +147,9 @@ clients. Spotifast uses its session for:
   signals give the chips in order, its format attributes their names and
   the chosen one. Choosing a chip posts that signal to the playlist's
   `signals` endpoint, as Spotify's apps do, and Spotify rebuilds the list.
-  The chips are only read for lists whose attributes name some, so other
-  playlists cost no extra request.
+  Reading chips from a session header adds no request. If the Web API
+  supplied a Spotify-owned playlist's header, Spotifast can request it again
+  through the session, even for a playlist that turns out to have no chips.
 - **Hide in this playlist** for songs in Spotify's own playlists, such as
   Discover Weekly and the other mixes made for you, through the session's
   collection service: the account's `playcontextbans` set, one item per
@@ -187,10 +188,11 @@ clients. Spotifast uses its session for:
 
 ### Private requests
 
-Where no public API covers a feature, Spotifast may read the private
-endpoints Spotify's own apps use, through the librespot session. These
-requests only read; the one exception is pre-save on upcoming album pages,
-which writes only when the user presses the button. Requests to Spotify's
+Where no public API covers a feature, Spotifast may use the private
+endpoints Spotify's own apps use, through the librespot session. Most
+requests only read. Pre-saving an upcoming album, hiding or showing a song
+in a playlist, and choosing or clearing a mix filter each write to Spotify
+only when you use the corresponding control. Requests to Spotify's
 client API go into librespot first: a pull request upstream, carried in
 Spotifast's librespot fork until a librespot release includes it. Pathfinder
 queries, which librespot does not make, stay in Spotifast. Spotify can change
